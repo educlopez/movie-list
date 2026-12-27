@@ -1,5 +1,10 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { enrichWithTmdb } from "@/lib/tmdb-cache";
+import type {
+  JustWatchEdge,
+  JustWatchOffer,
+  JustWatchTitlesPage,
+} from "@/types/justwatch";
 
 const JUSTWATCH_API = "https://apis.justwatch.com/graphql";
 
@@ -55,8 +60,7 @@ export async function GET(request: NextRequest) {
     const packageFilter = packages ? packages.split(",")[0] : undefined;
 
     // Fetch all pages from JustWatch (max 100 per page)
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    let allEdges: Record<string, any>[] = [];
+    let allEdges: JustWatchEdge[] = [];
     let cursor: string | null = after;
     let totalCount = 0;
     const maxPages = 5; // Safety limit
@@ -85,7 +89,8 @@ export async function GET(request: NextRequest) {
         method: "POST",
       });
 
-      const json = await res.json();
+      const json: { data?: { newTitles?: JustWatchTitlesPage | null } } =
+        await res.json();
       const pageData = json.data?.newTitles;
 
       if (!pageData) {
@@ -127,9 +132,8 @@ export async function GET(request: NextRequest) {
       }
 
       // Find which packages this was added to on this date
-      const addedOffers = (node.offers || []).filter(
-        (o: Record<string, unknown>) =>
-          (o.dateCreated as string)?.startsWith(date)
+      const addedOffers = (node.offers || []).filter((o) =>
+        o.dateCreated?.startsWith(date)
       );
 
       // Determine media_type from objectType
@@ -150,19 +154,14 @@ export async function GET(request: NextRequest) {
 
       // Extract best price info from offers (for deals mode)
       const buyRentOffers = (node.offers || []).filter(
-        (o: Record<string, unknown>) =>
-          o.monetizationType === "BUY" || o.monetizationType === "RENT"
+        (o) => o.monetizationType === "BUY" || o.monetizationType === "RENT"
       );
       const bestOffer =
         buyRentOffers.length > 0
-          ? buyRentOffers.reduce(
-              // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              (best: any, o: any) => {
-                const pct = o.lastChangePercent ?? 0;
-                return pct < (best.lastChangePercent ?? 0) ? o : best;
-              },
-              buyRentOffers[0]
-            )
+          ? buyRentOffers.reduce((best: JustWatchOffer, o) => {
+              const pct = o.lastChangePercent ?? 0;
+              return pct < (best.lastChangePercent ?? 0) ? o : best;
+            }, buyRentOffers[0])
           : null;
 
       const item = {
@@ -216,7 +215,7 @@ export async function GET(request: NextRequest) {
       }
 
       // If no offers matched the date filter, add to first available package
-      if (addedOffers.length === 0 && node.offers?.length > 0) {
+      if (addedOffers.length === 0 && node.offers?.length) {
         const pkg = node.offers[0].package;
         if (pkg) {
           const key = pkg.shortName;

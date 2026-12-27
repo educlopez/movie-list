@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { enrichWithTmdb } from "@/lib/tmdb-cache";
+import type { JustWatchEdge, JustWatchTitlesPage } from "@/types/justwatch";
 
 const JUSTWATCH_API = "https://apis.justwatch.com/graphql";
 
@@ -49,8 +50,7 @@ export async function GET(request: NextRequest) {
   const currentYear = new Date().getFullYear();
 
   try {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    let allEdges: Record<string, any>[] = [];
+    let allEdges: JustWatchEdge[] = [];
     let cursor: string | null = after;
     let totalCount = 0;
     const maxPages = 5;
@@ -74,7 +74,8 @@ export async function GET(request: NextRequest) {
         method: "POST",
       });
 
-      const json = await res.json();
+      const json: { data?: { popularTitles?: JustWatchTitlesPage | null } } =
+        await res.json();
       const pageData = json.data?.popularTitles;
 
       if (!pageData) {
@@ -132,8 +133,7 @@ export async function GET(request: NextRequest) {
       // Determine the release date from upcomingReleases or fallback to year
       const upcomingReleases = content.upcomingReleases || [];
       const futureReleases = upcomingReleases.filter(
-        (r: { releaseDate: string }) =>
-          r.releaseDate >= new Date().toISOString().slice(0, 10)
+        (r) => r.releaseDate >= new Date().toISOString().slice(0, 10)
       );
 
       const item = {
@@ -184,7 +184,7 @@ export async function GET(request: NextRequest) {
       }
 
       // If no upcoming releases, use existing offers
-      if (futureReleases.length === 0 && node.offers?.length > 0) {
+      if (futureReleases.length === 0 && node.offers?.length) {
         const seenPackages = new Set<string>();
         for (const offer of node.offers) {
           const pkg = offer.package;
